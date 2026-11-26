@@ -230,6 +230,7 @@ Todos leem a loja com `NUVEMSHOP_STORE_ID` e `NUVEMSHOP_ACCESS_TOKEN`, exceto `p
 | Script                     | O que faz                                                                                   | Comando                                                            |
 | -------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `produtos_sem_variacao.py` | Lista produtos sem variação (tamanho, cor) e grava `produtos_sem_variacao.csv`. Só leitura. | `python produtos_sem_variacao.py`                                  |
+| `buscar_duplicados_loja.py`| Rastreia produtos com nomes idênticos ou muito parecidos na Nuvemshop. Só leitura.          | `python buscar_duplicados_loja.py`                                 |
 | `produtos-sem-dona.py`     | Lista produtos sem o campo "Dona do Item".                                                  | `python produtos-sem-dona.py`                                      |
 | `migrar_campo_dona.py`     | Copia a dona do campo legado para o campo oficial e apaga o legado.                         | `python migrar_campo_dona.py`                                      |
 | `trocar_marca.py`          | Troca a marca de todos os produtos de um valor para outro.                                  | `python trocar_marca.py --de "Maria Brechó" --para "DiDue Brechó"` |

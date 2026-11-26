@@ -338,9 +338,11 @@ def parse_legenda(texto: str) -> dict:
 
     # --- 4. Título: remove os trechos já identificados e limpa sobras
     titulo_txt = _remover_spans(flat, spans_remover)
+    titulo_txt = re.sub(r"[\s•·.]*\bR\$(?!\d)[\s•·.]*", " ", titulo_txt, flags=re.IGNORECASE)
+    titulo_txt = re.sub(r"\bR\$(?!\d)", "", titulo_txt, flags=re.IGNORECASE)
     titulo_txt = re.sub(r"\bvalor\b", "", titulo_txt, flags=re.IGNORECASE)
-    titulo_txt = re.sub(r"[\-–|:,]+", " ", titulo_txt)
-    titulo_txt = re.sub(r"\s+", " ", titulo_txt).strip(" -–|,:")
+    titulo_txt = re.sub(r"[\-–|:,•·]+", " ", titulo_txt)
+    titulo_txt = re.sub(r"\s+", " ", titulo_txt).strip(" -–|,:•·.")
     titulo = titlecase_pt(titulo_txt) if titulo_txt else "Item sem título"
 
     return {
@@ -604,7 +606,7 @@ def listar_imagens_ordenadas(post_folder: Path) -> list[str]:
 # CAMPOS DE BUSCA / SEO / CATEGORIA  (edite as listas conforme a sua loja)
 # ============================================================
 
-NOME_LOJA = "Maná Brechó"
+NOME_LOJA = "DiDue Brechó"
 
 # Tamanho usado quando a legenda não informa nenhum. Assim toda peça ganha uma variação.
 TAMANHO_PADRAO = "ÚNICO"
@@ -612,7 +614,7 @@ TAMANHO_PADRAO = "ÚNICO"
 # Marcas que o script reconhece no título ou na legenda. Só preenche a marca se
 # ela aparecer escrita; nunca adivinha. Acrescente as marcas que você mais vende.
 MARCAS_CONHECIDAS = [
-    "Arezzo", "Schutz", "Farm", "Animale", "Zara", "Osklen", "Colcci", "Prada", "Gucci",
+    "Iorane", "Arezzo", "Schutz", "Farm", "Animale", "Zara", "Osklen", "Colcci", "Prada", "Gucci",
     "Louis Vuitton", "Chanel", "Dior", "Michael Kors", "Calvin Klein", "Tommy Hilfiger",
     "Lacoste", "Nike", "Adidas", "Havaianas", "Melissa", "Dumond", "Carmen Steffens",
     "Capodarte", "Santa Lolla", "Le Lis Blanc", "Maria Filó", "Lança Perfume", "Hering",

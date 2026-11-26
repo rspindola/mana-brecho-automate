@@ -80,7 +80,11 @@ def buscar_todos_produtos(base_url: str, headers: dict) -> list[dict]:
             "GET",
             f"{base_url}/products",
             headers=headers,
-            params={"page": pagina, "per_page": 200, "fields": "id,name,description,brand"},
+            params={
+                "page": pagina,
+                "per_page": 200,
+                "fields": "id,name,description,brand,seo_title,seo_description",
+            },
             timeout=30,
         )
         resp.raise_for_status()
@@ -100,12 +104,12 @@ def buscar_todos_produtos(base_url: str, headers: dict) -> list[dict]:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Corrige nome de marca em título, descrição e brand de todos os produtos da loja."
+        description="Corrige nome de marca em título, descrição, brand e SEO (título SEO e descrição SEO) de todos os produtos da loja."
     )
     parser.add_argument("--de",           default="Lorena", help="Texto incorreto a substituir (padrão: Lorena)")
-    parser.add_argument("--para",         default="Lorane", help="Texto correto (padrão: Lorane)")
+    parser.add_argument("--para",         default="Iorane", help="Texto correto (padrão: Iorane)")
     parser.add_argument("--dry-run",      action="store_true", help="Apenas mostra o que seria alterado, sem salvar")
-    parser.add_argument("--apenas-marca", action="store_true", help="Atualiza só o campo brand (ignora título e descrição)")
+    parser.add_argument("--apenas-marca", action="store_true", help="Atualiza só o campo brand (ignora título, descrição e SEO)")
     args = parser.parse_args()
 
     store_id     = os.environ.get("NUVEMSHOP_STORE_ID")
@@ -122,30 +126,51 @@ def main():
     print(f"\nTotal na loja: {len(todos)} produtos.\n")
 
     # ── detecta quais precisam ser atualizados ─────────────────────────────────
-    para_atualizar = []  # lista de (produto, payload_patch)
+    para_atualizar = []  # lista de (produto, payload_patch, detalhes)
 
     for p in todos:
-        titulo_orig = extrair_texto(p.get("name", ""))
-        desc_orig   = extrair_texto(p.get("description", ""))
-        brand_orig  = (p.get("brand") or "")
+        titulo_orig    = extrair_texto(p.get("name", ""))
+        desc_orig      = extrair_texto(p.get("description", ""))
+        brand_orig     = (p.get("brand") or "")
+        seo_title_orig = extrair_texto(p.get("seo_title", ""))
+        seo_desc_orig  = extrair_texto(p.get("seo_description", ""))
 
         payload = {}
+        mudancas = {}
 
         if not args.apenas_marca:
+            # 1. Título do produto
             titulo_novo = substituir(titulo_orig, args.de, args.para)
             if titulo_novo != titulo_orig:
                 payload["name"] = {"pt": titulo_novo}
+                mudancas["título"] = (titulo_orig, titulo_novo)
 
+            # 2. Descrição do produto
             desc_nova = substituir(desc_orig, args.de, args.para)
             if desc_nova != desc_orig:
                 payload["description"] = {"pt": desc_nova}
+                mudancas["descrição"] = (desc_orig[:60] + "...", desc_nova[:60] + "...")
 
+            # 3. Título SEO
+            seo_title_novo = substituir(seo_title_orig, args.de, args.para)
+            if seo_title_novo != seo_title_orig:
+                payload["seo_title"] = seo_title_novo
+                mudancas["título SEO"] = (seo_title_orig, seo_title_novo)
+
+            # 4. Descrição SEO
+            seo_desc_nova = substituir(seo_desc_orig, args.de, args.para)
+            if seo_desc_nova != seo_desc_orig:
+                payload["seo_description"] = seo_desc_nova
+                mudancas["descrição SEO"] = (seo_desc_orig[:60] + "...", seo_desc_nova[:60] + "...")
+
+        # 5. Marca (brand)
         brand_novo = substituir(brand_orig, args.de, args.para)
         if brand_novo != brand_orig:
             payload["brand"] = brand_novo
+            mudancas["marca"] = (brand_orig, brand_novo)
 
         if payload:
-            para_atualizar.append((p, payload, titulo_orig))
+            para_atualizar.append((p, payload, titulo_orig, mudancas))
 
     # ── relatório ──────────────────────────────────────────────────────────────
     if not para_atualizar:
@@ -153,15 +178,16 @@ def main():
         return
 
     print(f"{len(para_atualizar)} produto(s) com '{args.de}':\n")
-    for p, payload, titulo in para_atualizar:
-        campos_afetados = ", ".join(
-            {"name": "título", "description": "descrição", "brand": "marca"}.get(k, k)
-            for k in payload
-        )
-        print(f"  id={p['id']:>8}  [{campos_afetados}]  {titulo[:70]}")
+    for p, payload, titulo, mudancas in para_atualizar:
+        print(f"  • ID {p['id']} ({titulo[:50]}):")
+        for campo, (ant, dep) in mudancas.items():
+            print(f"      [{campo}] antes : {ant!r}")
+            print(f"              depois: {dep!r}")
+        print()
 
     if args.dry_run:
-        print(f"\n--dry-run ativo: nenhuma alteração foi feita.")
+        print(f"\nTotal: {len(para_atualizar)} produto(s) seriam atualizados.")
+        print("--dry-run ativo: nenhuma alteração foi realizada na loja.")
         return
 
     # ── confirmação ────────────────────────────────────────────────────────────
@@ -172,7 +198,7 @@ def main():
 
     # ── atualiza ───────────────────────────────────────────────────────────────
     ok = 0
-    for p, payload, titulo in para_atualizar:
+    for p, payload, titulo, mudancas in para_atualizar:
         pid = p["id"]
         payload["id"] = pid
         resp = request_com_retry(
@@ -183,12 +209,38 @@ def main():
             timeout=30,
         )
         if resp.ok:
-            campos = list(payload.keys())
-            campos.remove("id")
-            print(f"  ✅ {pid}  {titulo[:60]}  → {campos}")
+            campos = [k for k in payload.keys() if k != "id"]
+            print(f"  ✅ {pid}  {titulo[:50]}  → {campos}")
             ok += 1
         else:
-            print(f"  ❌ {pid}  ERRO {resp.status_code}: {resp.text[:120]}")
+            # Fallback campo a campo se envio em lote for recusado
+            sucesso_parcial = True
+            for campo, valor in list(payload.items()):
+                if campo == "id":
+                    continue
+                r_field = request_com_retry(
+                    "PUT",
+                    f"{base_url}/products/{pid}",
+                    headers=headers,
+                    json={campo: valor},
+                    timeout=30,
+                )
+                if not r_field.ok and isinstance(valor, str):
+                    r_field = request_com_retry(
+                        "PUT",
+                        f"{base_url}/products/{pid}",
+                        headers=headers,
+                        json={campo: {"pt": valor}},
+                        timeout=30,
+                    )
+                if not r_field.ok:
+                    sucesso_parcial = False
+                    print(f"      ❌ {pid} falha no campo '{campo}': {r_field.status_code}")
+            if sucesso_parcial:
+                print(f"  ✅ {pid}  {titulo[:50]}  → corrigido campo a campo")
+                ok += 1
+            else:
+                print(f"  ❌ {pid}  ERRO {resp.status_code}: {resp.text[:120]}")
         time.sleep(DELAY_ENTRE_REQUESTS)
 
     print(f"\n{ok} de {len(para_atualizar)} produto(s) corrigido(s) com sucesso.")
